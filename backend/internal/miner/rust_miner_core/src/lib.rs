@@ -85,35 +85,50 @@ fn digit_count(n: i64) -> usize {
     digits
 }
 
-/// Готовий до стиснення хвіст повідомлення разом із padding.
+/// Максимальний розмір вирівняного хвоста на стеку (4 блоки по 64 байти).
+/// Вміщує head (<64B) + max i64 (19B) + padding (9B) + suffix до 164 байтів.
+const MAX_TAIL: usize = BLOCK * 4;
+
+/// Готовий до стиснення хвіст повідомлення разом із padding (без алокацій).
 struct Tail {
-    buf: Vec<u8>,
+    buf: [u8; MAX_TAIL],
+    len: usize,
     nonce_at: usize,
     digits: usize,
 }
 
 impl Tail {
-    fn build(head: &[u8], suffix: &[u8], prefix_len: usize, nonce: i64) -> Self {
+    fn build(head: &[u8], suffix: &[u8], prefix_len: usize, nonce: i64) -> Option<Self> {
         let digits = digit_count(nonce);
         let msg_len = head.len() + digits + suffix.len();
         let padded = (msg_len + 9).div_ceil(BLOCK) * BLOCK;
 
-        let mut buf = vec![0u8; padded];
+        if padded > MAX_TAIL {
+            return None;
+        }
+
+        let mut buf = [0u8; MAX_TAIL];
         buf[..head.len()].copy_from_slice(head);
         let suffix_at = head.len() + digits;
         buf[suffix_at..suffix_at + suffix.len()].copy_from_slice(suffix);
         buf[msg_len] = 0x80;
 
         let bit_len = ((prefix_len + digits + suffix.len()) as u64).wrapping_mul(8);
-        buf[padded - 8..].copy_from_slice(&bit_len.to_be_bytes());
+        buf[padded - 8..padded].copy_from_slice(&bit_len.to_be_bytes());
 
         let mut tail = Self {
             buf,
+            len: padded,
             nonce_at: head.len(),
             digits,
         };
         tail.write_nonce(nonce);
-        tail
+        Some(tail)
+    }
+
+    #[inline(always)]
+    fn as_bytes(&self) -> &[u8] {
+        &self.buf[..self.len]
     }
 
     /// Записує nonce у поле цифр (право-вирівняно, без ведучих нулів,
@@ -198,12 +213,15 @@ pub fn scan<const STOP_ON_HIT: bool>(
     let head = &prefix[whole..];
 
     let mut nonce = start_nonce;
-    let mut tail = Tail::build(head, suffix, prefix.len(), nonce);
+    let mut tail = match Tail::build(head, suffix, prefix.len(), nonce) {
+        Some(t) => t,
+        None => return out,
+    };
     let mut remaining = count;
 
     loop {
         let mut state = midstate;
-        compress256(&mut state, as_blocks(&tail.buf));
+        compress256(&mut state, as_blocks(tail.as_bytes()));
         out.hashes += 1;
 
         if meets_difficulty(&state, diff_bits) {
@@ -227,7 +245,10 @@ pub fn scan<const STOP_ON_HIT: bool>(
         };
 
         if !tail.bump_nonce(step) {
-            tail = Tail::build(head, suffix, prefix.len(), nonce);
+            tail = match Tail::build(head, suffix, prefix.len(), nonce) {
+                Some(t) => t,
+                None => return out,
+            };
         }
     }
 }
@@ -448,5 +469,12 @@ mod tests {
         state[0] = 0x0000_0001;
         assert!(meets_difficulty(&state, 31));
         assert!(!meets_difficulty(&state, 32));
+    }
+
+    #[test]
+    fn rejects_oversized_tail() {
+        let prefix = vec![b'0'; 63]; // head = 63 байти
+        let suffix = vec![b'x'; 200]; // 63 + 1 + 200 + 9 > 256 байтів
+        assert_eq!(mine(&prefix, &suffix, 8, 0, 1, 10), -1);
     }
 }

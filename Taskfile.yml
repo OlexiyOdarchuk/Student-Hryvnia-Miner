@@ -8,15 +8,25 @@ tasks:
     cmds:
       - task --list-all
 
+  prepare-embed:
+    internal: true
+    status:
+      - test -d frontend/dist
+    cmds:
+      - mkdir -p frontend/dist
+      - touch frontend/dist/gitkeep
+
   dev:
     desc: Run application in dev mode
+    deps: [prepare-embed]
     cmds:
-      - "wails dev"
+      - "wails dev -skipembedcreate"
 
   build:
     desc: Build miner for your system (вбудоване Go-ядро перебору)
+    deps: [prepare-embed]
     cmds:
-      - 'wails build -clean -trimpath -ldflags "-s -w"'
+      - 'wails build -skipembedcreate -clean -trimpath -ldflags "-s -w"'
 
   rust:
     desc: Build the native Rust mining core for your system
@@ -25,14 +35,15 @@ tasks:
 
   build-rust:
     desc: Build miner with the native Rust core (як у релізі)
-    deps: [rust]
+    deps: [prepare-embed, rust]
     cmds:
-      - 'wails build -clean -trimpath -ldflags "-s -w" -tags rustcore'
+      - 'wails build -skipembedcreate -clean -trimpath -ldflags "-s -w" -tags rustcore'
 
   build-nsis:
     desc: Build miner for your system
+    deps: [prepare-embed]
     cmds:
-      - 'wails build -clean -trimpath -ldflags "-s -w" -nsis'
+      - 'wails build -skipembedcreate -clean -trimpath -ldflags "-s -w" -nsis'
   
   build-front:
     desc: Build Svelte
