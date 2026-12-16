@@ -383,6 +383,8 @@ jobs:
             - DEB (Ubuntu/Debian)
             - RPM (Fedora/RHEL)
             - AppImage (universal Linux)
+
+            > ⚠️ **AUR (`shminer-bin`):** пакет видалено з AUR і він більше не оновлюється. Використовуйте DEB, RPM, AppImage або Nix flake.
           files: |
             ./dist/SHMiner-*
             ./dist/*.deb

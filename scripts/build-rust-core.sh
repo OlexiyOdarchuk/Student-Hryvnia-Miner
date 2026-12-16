@@ -34,6 +34,7 @@ rustup target add "$RUST_TARGET" >/dev/null
 cargo build \
   --release \
   --locked \
+  --no-default-features \
   --manifest-path "$CRATE_DIR/Cargo.toml" \
   --target "$RUST_TARGET"
 

@@ -13,6 +13,17 @@
 //!
 //! Перебудова хвоста потрібна тільки коли змінюється кількість цифр nonce,
 //! тобто раз на десятки тисяч ітерацій.
+#![cfg_attr(not(any(test, feature = "std")), no_std)]
+
+#[cfg(all(not(test), not(feature = "std")))]
+#[panic_handler]
+fn panic(_info: &core::panic::PanicInfo) -> ! {
+    loop {}
+}
+
+#[cfg(all(not(test), not(feature = "std")))]
+#[no_mangle]
+pub extern "C" fn rust_eh_personality() {}
 
 use sha2::block_api::compress256;
 

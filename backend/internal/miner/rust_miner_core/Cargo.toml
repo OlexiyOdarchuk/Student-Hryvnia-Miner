@@ -7,6 +7,10 @@ publish = false
 [lib]
 crate-type = ["staticlib", "rlib"]
 
+[features]
+default = ["std"]
+std = []
+
 [dependencies]
 # Потрібен лише низькорівневий compress256, тому вимикаємо default-features
 # (alloc/oid тягнуть зайвий код у статичну бібліотеку).
